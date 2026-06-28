@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String      @id @default(cuid())
+  email              String      @unique
+  passwordHash       String
+  role               Role
+  linkedStudentId    String?     @unique
+  linkedSupervisorId String?     @unique
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  supervisor         Supervisor? @relation("UserToSupervisor", fields: [linkedSupervisorId], references: [id])
+  student            Student?    @relation("UserToStudent", fields: [linkedStudentId], references: [id])
+}
+
+model Program {
+  id             String       @id @default(cuid())
+  name           String       @unique
+  degreeLevel    String
+  durationMonths Int
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  cohorts        Cohort[]
+  enrollments    Enrollment[]
+  students       Student[]
+}
+
+model Cohort {
+  id          String       @id @default(cuid())
+  label       String
+  startDate   DateTime
+  endDate     DateTime?
+  programId   String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  season      String?
+  program     Program      @relation(fields: [programId], references: [id])
+  enrollments Enrollment[]
+  students    Student[]
+
+  @@unique([programId, label])
+}
+
+model Student {
+  id          String              @id @default(cuid())
+  regNo       String              @unique
+  name        String
+  email       String              @unique
+  phone       String?
+  status      String              @default("ACTIVE")
+  programId   String?
+  cohortId    String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  enrollments Enrollment[]
+  cohort      Cohort?             @relation(fields: [cohortId], references: [id])
+  program     Program?            @relation(fields: [programId], references: [id])
+  supervisors StudentSupervisor[]
+  thesis      Thesis?
+  user        User?               @relation("UserToStudent")
+}
+
+model Supervisor {
+  id                   String              @id @default(cuid())
+  empNo                String              @unique
+  name                 String
+  email                String              @unique
+  phone                String?
+  specialization       String?
+  active               Boolean             @default(true)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  committeeMemberships CommitteeMember[]
+  students             StudentSupervisor[]
+  user                 User?               @relation("UserToSupervisor")
+}
+
+model StudentSupervisor {
+  id           String     @id @default(cuid())
+  studentId    String
+  supervisorId String
+  isPrimary    Boolean    @default(false)
+  assignedAt   DateTime   @default(now())
+  supervisor   Supervisor @relation(fields: [supervisorId], references: [id])
+  student      Student    @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, supervisorId])
+}
+
+model Enrollment {
+  id        String    @id @default(cuid())
+  studentId String
+  programId String
+  cohortId  String
+  startDate DateTime
+  endDate   DateTime?
+  status    String    @default("ENROLLED")
+  cohort    Cohort    @relation(fields: [cohortId], references: [id])
+  program   Program   @relation(fields: [programId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, programId, cohortId])
+}
+
+model Thesis {
+  id                                String            @id @default(cuid())
+  studentId                         String            @unique
+  title                             String
+  area                              String?
+  status                            String            @default("IN_PROGRESS")
+  currentStage                      Stage             @default(TOPIC_APPROVED)
+  proposedSynopsisTitle             String?
+  synopsisTitleAssignedBySupervisor String?
+  synopsisTitleSupervisorApproved   Boolean           @default(false)
+  synopsisTitleSupervisorApprovedAt DateTime?
+  synopsisTitleSupervisorApprovedBy String?
+  synopsisTitleAdminApproved        Boolean           @default(false)
+  synopsisTitleAdminApprovedAt      DateTime?
+  synopsisTitleAdminApprovedBy      String?
+  proposedThesisTitle               String?
+  thesisTitleAssignedBySupervisor   String?
+  thesisTitleSupervisorApproved     Boolean           @default(false)
+  thesisTitleSupervisorApprovedAt   DateTime?
+  thesisTitleSupervisorApprovedBy   String?
+  thesisTitleAdminApproved          Boolean           @default(false)
+  thesisTitleAdminApprovedAt        DateTime?
+  thesisTitleAdminApprovedBy        String?
+  synopsisFile                      String?
+  synopsisVerified                  Boolean           @default(false)
+  synopsisVerifiedAt                DateTime?
+  synopsisVerifiedBy                String?
+  thesisFile                        String?
+  thesisVerified                    Boolean           @default(false)
+  thesisVerifiedAt                  DateTime?
+  thesisVerifiedBy                  String?
+  approvedBySupervisorAt            DateTime?
+  approvedByAdminAt                 DateTime?
+  createdAt                         DateTime          @default(now())
+  updatedAt                         DateTime          @updatedAt
+  committeeMembers                  CommitteeMember[]
+  defenses                          Defense[]
+  documents                         Document[]
+  milestones                        Milestone[]
+  stageHistory                      StageHistory[]
+  student                           Student           @relation(fields: [studentId], references: [id])
+}
+
+model Document {
+  id         String    @id @default(cuid())
+  thesisId   String
+  fileName   String
+  filePath   String
+  fileType   String
+  uploadedAt DateTime  @default(now())
+  verified   Boolean   @default(false)
+  verifiedAt DateTime?
+  verifiedBy String?
+  notes      String?
+  thesis     Thesis    @relation(fields: [thesisId], references: [id])
+}
+
+model Milestone {
+  id          String    @id @default(cuid())
+  thesisId    String
+  name        String
+  dueDate     DateTime
+  submittedAt DateTime?
+  gradedAt    DateTime?
+  grade       String?
+  thesis      Thesis    @relation(fields: [thesisId], references: [id])
+}
+
+model Defense {
+  id             String   @id @default(cuid())
+  thesisId       String
+  scheduledAt    DateTime
+  venue          String?
+  committeeNotes String?
+  decision       String?
+  thesis         Thesis   @relation(fields: [thesisId], references: [id])
+}
+
+model CommitteeMember {
+  id           String      @id @default(cuid())
+  thesisId     String
+  memberType   String
+  supervisorId String?
+  createdAt    DateTime    @default(now())
+  supervisor   Supervisor? @relation(fields: [supervisorId], references: [id])
+  thesis       Thesis      @relation(fields: [thesisId], references: [id])
+
+  @@unique([thesisId, supervisorId])
+}
+
+model StageHistory {
+  id          String    @id @default(cuid())
+  thesisId    String
+  stage       Stage
+  changedBy   String?   // User ID who changed the stage
+  changedByRole String? // Role of the user (ADMIN, SUPERVISOR, STUDENT)
+  notes       String?   // Optional notes about the stage change
+  createdAt   DateTime  @default(now())
+  thesis      Thesis    @relation(fields: [thesisId], references: [id])
+
+  @@index([thesisId])
+}
+
+enum Stage {
+  TOPIC_APPROVED
+  SYNOPSIS_SUBMITTED
+  SUPERVISOR_APPROVED
+  COMMITTEE_REVIEW
+  REVISION_REQUIRED
+  FINAL_APPROVED
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  STUDENT
+}
